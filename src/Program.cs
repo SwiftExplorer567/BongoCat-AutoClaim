@@ -39,6 +39,7 @@ public static class Program
 
         using var showEvent = new EventWaitHandle(false, EventResetMode.AutoReset, ShowEventName);
 
+        EnsurePriFileMatchesExecutable();
         WinRT.ComWrappersSupport.InitializeComWrappers();
         Application.Start(callbackParams =>
         {
@@ -47,6 +48,43 @@ public static class Program
             _ = new App(startMinimized, showEvent, updateToken, updateFailed);
         });
         return 0;
+    }
+
+    /// <summary>
+    /// WinUI looks up &lt;ExecutableName&gt;.pri in the extracted app directory.
+    /// Browsers rename repeat downloads to "BongoCatAutoClaim (1).exe", which otherwise fails with
+    /// "Cannot locate resource from 'ms-appx:///MainWindow.xaml'".
+    /// </summary>
+    private static void EnsurePriFileMatchesExecutable()
+    {
+        try
+        {
+            string? processPath = Environment.ProcessPath;
+            if (string.IsNullOrEmpty(processPath)) return;
+
+            string exeBaseName = Path.GetFileNameWithoutExtension(processPath);
+            if (string.IsNullOrWhiteSpace(exeBaseName) ||
+                string.Equals(exeBaseName, "BongoCatAutoClaim", StringComparison.OrdinalIgnoreCase))
+            {
+                return;
+            }
+
+            string sourcePri = Path.Combine(AppContext.BaseDirectory, "BongoCatAutoClaim.pri");
+            if (!File.Exists(sourcePri)) return;
+
+            string matchingPri = Path.Combine(AppContext.BaseDirectory, exeBaseName + ".pri");
+            if (!File.Exists(matchingPri))
+            {
+                File.Copy(sourcePri, matchingPri, overwrite: false);
+            }
+
+            string fallbackPri = Path.Combine(AppContext.BaseDirectory, "resources.pri");
+            if (!File.Exists(fallbackPri))
+            {
+                File.Copy(sourcePri, fallbackPri, overwrite: false);
+            }
+        }
+        catch { }
     }
 
     private static void RunHeadlessOnce()

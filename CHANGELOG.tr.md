@@ -1,5 +1,9 @@
 # Değişiklik günlüğü
 
+## [1.1.2]
+
+- Tarayıcı tekrar indirilen dosyayı yeniden adlandırdığında (`BongoCatAutoClaim (1).exe`, `BongoCatAutoClaim (2).exe` gibi) WinUI kaynak dosyasının bulunamaması nedeniyle oluşan açılış çökmesi (`Cannot locate resource from 'ms-appx:///MainWindow.xaml'`) düzeltildi.
+
 ## [1.1.1]
 
 - Uygulama farklı bir klasör veya dosya adından çalıştırıldığında sistem tepsisi simgesi GUID çakışması nedeniyle oluşan açılış çökmesi (`TryCreate failed`) düzeltildi ve otomatik kurtarma eklendi.

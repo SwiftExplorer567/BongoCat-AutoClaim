@@ -1,5 +1,9 @@
 # Changelog
 
+## [1.1.2]
+
+- Fixed a startup crash (`Cannot locate resource from 'ms-appx:///MainWindow.xaml'`) when the executable is renamed by the browser on repeat downloads (such as `BongoCatAutoClaim (1).exe` or `BongoCatAutoClaim (2).exe`).
+
 ## [1.1.1]
 
 - Fixed a startup crash (`TryCreate failed`) when launching the executable from a different folder or filename by binding the system tray icon GUID to the current executable path with automatic recovery.
