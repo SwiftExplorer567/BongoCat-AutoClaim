@@ -14,6 +14,11 @@ public sealed class Settings
     public bool IsTurkish { get; set; }
     public bool AutoPatch { get; set; } = true;
     public string? GameDirectory { get; set; }
+    public string? AccentColor { get; set; }
+    public int ShowShortcut { get; set; }
+    public int ToggleShortcut { get; set; }
+    public bool StartPaused { get; set; }
+    public GameAutomationOptions GameAutomation { get; set; }
 
     public static Settings Load()
     {
@@ -39,6 +44,14 @@ public sealed class Settings
                 {
                     s.GameDirectory = dir;
                 }
+
+                s.AccentColor = NormalizeAccent(key.GetValue("AccentColor") as string);
+                s.ShowShortcut = ReadShortcut(key, "ShowShortcut");
+                s.ToggleShortcut = ReadShortcut(key, "ToggleShortcut");
+                s.StartPaused = key.GetValue("StartPaused") is int paused && paused != 0;
+                if (key.GetValue("GameAutomation") is int options &&
+                    options >= 0 && options <= (int)GameAutomationOptions.All)
+                    s.GameAutomation = (GameAutomationOptions)options;
             }
         }
         catch { }
@@ -53,6 +66,11 @@ public sealed class Settings
             using RegistryKey key = Registry.CurrentUser.CreateSubKey(KeyPath);
             key.SetValue("Language", IsTurkish ? "tr" : "en");
             key.SetValue("AutoPatch", AutoPatch ? 1 : 0);
+            key.SetValue("AccentColor", AccentColor ?? "");
+            key.SetValue("ShowShortcut", ShowShortcut);
+            key.SetValue("ToggleShortcut", ToggleShortcut);
+            key.SetValue("StartPaused", StartPaused ? 1 : 0);
+            key.SetValue("GameAutomation", (int)GameAutomation);
             if (!string.IsNullOrEmpty(GameDirectory))
             {
                 key.SetValue("GameDirectory", GameDirectory);
@@ -60,6 +78,19 @@ public sealed class Settings
         }
         catch { }
     }
+
+    internal static string? NormalizeAccent(string? value)
+    {
+        if (value is not { Length: 7 } || value[0] != '#' ||
+            !uint.TryParse(value.AsSpan(1), NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture, out uint color))
+        {
+            return null;
+        }
+        return "#" + color.ToString("X6", CultureInfo.InvariantCulture);
+    }
+
+    private static int ReadShortcut(RegistryKey key, string name) =>
+        key.GetValue(name) is int shortcut && WindowHotkeys.IsSupportedKey(shortcut) ? shortcut : 0;
 
     public static bool IsStartupRegistered()
     {

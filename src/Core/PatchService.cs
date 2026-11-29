@@ -18,7 +18,8 @@ public enum NoticeKind
     Restored,
     NoBackup,
     ReadFailed,
-    Error
+    Error,
+    PausedAtStartup
 }
 
 public sealed record Notice(NoticeKind Kind, string Detail = "");
@@ -32,11 +33,20 @@ public sealed class PatchService : IDisposable
     private readonly SemaphoreSlim _gate = new(1, 1);
     private FileSystemWatcher? _watcher;
     private volatile bool _autoPatchEnabled = true;
+    private volatile GameAutomationOptions _requestedAutomation;
 
     public string? GameDir { get; private set; }
     public PatchState State { get; private set; } = PatchState.Checking;
     public string LastHash { get; private set; } = "--";
     public bool IsBusy => _gate.CurrentCount == 0;
+    public bool AutomationSupported { get; private set; }
+    public GameAutomationOptions InstalledAutomation { get; private set; }
+
+    public GameAutomationOptions RequestedAutomation
+    {
+        get => _requestedAutomation;
+        set => _requestedAutomation = value;
+    }
 
     public bool AutoPatchEnabled
     {
@@ -50,6 +60,8 @@ public sealed class PatchService : IDisposable
     public void SetGameDirectory(string? gameDir)
     {
         GameDir = gameDir;
+        AutomationSupported = false;
+        InstalledAutomation = GameAutomationOptions.None;
         LastHash = "--";
         _cachedHash = null;
         Watch(gameDir);
@@ -85,7 +97,7 @@ public sealed class PatchService : IDisposable
         });
     }
 
-    public Task RestoreAsync()
+    public Task RestoreAsync(bool pauseAtStartup = false)
     {
         if (IsBusy) return Task.CompletedTask;
         return Task.Run(() =>
@@ -93,7 +105,7 @@ public sealed class PatchService : IDisposable
             _gate.Wait();
             try
             {
-                RestoreCore();
+                RestoreCore(pauseAtStartup);
             }
             finally
             {
@@ -136,8 +148,14 @@ public sealed class PatchService : IDisposable
             return;
         }
 
+        InspectAutomation(raw, dir!, check.AlreadyPatched);
         if (check.AlreadyPatched)
         {
+            if (autoPatch && AutomationSupported && InstalledAutomation != RequestedAutomation)
+            {
+                ApplyCore(manual: false);
+                return;
+            }
             SetState(PatchState.Patched, hash);
             Raise(NoticeKind.Verified);
             return;
@@ -176,6 +194,19 @@ public sealed class PatchService : IDisposable
                 return;
             }
 
+            bool hadChestPatch = res.AlreadyPatched;
+            byte[]? original = InspectAutomation(raw, dir!, hadChestPatch);
+            var targetAutomation = original is null ? GameAutomationOptions.None : RequestedAutomation;
+            if (original is not null && InstalledAutomation != targetAutomation)
+            {
+                res = PatchEngine.Analyze(GameAutomationPatch.Build(original, targetAutomation), inspectOnly: false);
+                if (!res.Success || res.PatchedBytes is null)
+                {
+                    Raise(NoticeKind.Error, "Patch error: " + res.Message);
+                    return;
+                }
+            }
+
             if (res.AlreadyPatched)
             {
                 _cachedHash = GameFiles.ShortHash(raw);
@@ -186,22 +217,33 @@ public sealed class PatchService : IDisposable
 
             // Re-read the built image before touching disk
             PatchResult verify = PatchEngine.Analyze(res.PatchedBytes!, inspectOnly: true);
-            if (!verify.Success || !verify.AlreadyPatched)
+            if (!verify.Success || !verify.AlreadyPatched || GameAutomationPatch.Inspect(res.PatchedBytes!) != targetAutomation)
             {
                 Raise(NoticeKind.Error, "Verification failed on constructed patch.");
                 return;
             }
 
             PauseWatcher(true);
-            File.WriteAllBytes(GameFiles.BackupPath(dir!), raw);
-            File.WriteAllBytes(GameFiles.TempPath(dir!), res.PatchedBytes!);
+            string tempPath = GameFiles.TempPath(dir!);
+            string dllPath = GameFiles.DllPath(dir!);
+            File.WriteAllBytes(tempPath, res.PatchedBytes!);
 
             bool wasRunning = GameFiles.StopGame();
-            File.Copy(GameFiles.TempPath(dir!), GameFiles.DllPath(dir!), overwrite: true);
-            File.Delete(GameFiles.TempPath(dir!));
+            try
+            {
+                // Steam can replace the file while the optional changes are being prepared.
+                if (!File.ReadAllBytes(dllPath).AsSpan().SequenceEqual(raw))
+                    throw new IOException("The game file changed while applying the patch. Check for a Steam update and try again.");
 
-            _cachedHash = GameFiles.ShortHash(res.PatchedBytes!);
-            if (wasRunning) GameFiles.LaunchGame(dir);
+                if (!hadChestPatch) File.WriteAllBytes(GameFiles.BackupPath(dir!), raw);
+                File.Move(tempPath, dllPath, overwrite: true);
+                InstalledAutomation = targetAutomation;
+                _cachedHash = GameFiles.ShortHash(res.PatchedBytes!);
+            }
+            finally
+            {
+                if (wasRunning) GameFiles.LaunchGame(dir);
+            }
 
             SetState(PatchState.Patched, _cachedHash);
             Raise(NoticeKind.Applied, _cachedHash);
@@ -216,7 +258,18 @@ public sealed class PatchService : IDisposable
         }
     }
 
-    private void RestoreCore()
+    private byte[]? InspectAutomation(byte[] installed, string gameDir, bool hasChestPatch)
+    {
+        InstalledAutomation = GameAutomationPatch.Inspect(installed);
+        byte[]? backup = hasChestPatch && File.Exists(GameFiles.BackupPath(gameDir))
+            ? GameFiles.ReadWithRetry(GameFiles.BackupPath(gameDir), 1, 0)
+            : null;
+        byte[]? original = GameAutomationPatch.FindOriginal(installed, backup, InstalledAutomation);
+        AutomationSupported = original is not null;
+        return original;
+    }
+
+    private void RestoreCore(bool pauseAtStartup)
     {
         string? dir = GameDir;
         if (!SteamLocator.IsValidBongoCatDirectory(dir)) return;
@@ -236,11 +289,14 @@ public sealed class PatchService : IDisposable
             bool wasRunning = GameFiles.StopGame();
             File.Copy(GameFiles.BackupPath(dir!), GameFiles.DllPath(dir!), overwrite: true);
 
-            _cachedHash = GameFiles.ShortHash(File.ReadAllBytes(GameFiles.DllPath(dir!)));
+            byte[] restored = File.ReadAllBytes(GameFiles.DllPath(dir!));
+            _cachedHash = GameFiles.ShortHash(restored);
+            InstalledAutomation = GameAutomationOptions.None;
+            AutomationSupported = GameAutomationPatch.IsSupportedOriginal(restored);
             if (wasRunning) GameFiles.LaunchGame(dir);
 
             SetState(PatchState.Unpatched, _cachedHash);
-            Raise(NoticeKind.Restored);
+            Raise(pauseAtStartup ? NoticeKind.PausedAtStartup : NoticeKind.Restored);
         }
         catch (Exception ex)
         {

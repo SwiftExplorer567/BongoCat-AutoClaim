@@ -5,6 +5,7 @@ using H.NotifyIcon;
 using Microsoft.UI;
 using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Media.Imaging;
@@ -16,7 +17,7 @@ namespace BongoCatAutoClaim;
 public sealed partial class MainWindow : Window
 {
     private const int WindowWidth = 580;
-    private const int WindowHeight = 900;
+    private const int WindowHeight = 740;
 
     private readonly Settings _settings = Settings.Load();
     private readonly PatchService _service = new();
@@ -28,7 +29,7 @@ public sealed partial class MainWindow : Window
     private bool _suppressEvents;
     private string _lastActivity = "";
 
-    public MainWindow()
+    public MainWindow(bool updateFailed = false)
     {
         InitializeComponent();
 
@@ -37,6 +38,7 @@ public sealed partial class MainWindow : Window
         ConfigureAppWindow();
 
         _tray = CreateTrayIcon();
+        InitializePreferences();
 
         string? dir = _settings.GameDirectory;
         if (!SteamLocator.IsValidBongoCatDirectory(dir))
@@ -44,13 +46,14 @@ public sealed partial class MainWindow : Window
             dir = SteamLocator.FindBongoCatDirectory();
         }
 
-        _service.AutoPatchEnabled = _settings.AutoPatch;
+        _service.AutoPatchEnabled = _settings.AutoPatch && !_settings.StartPaused;
+        _service.RequestedAutomation = _settings.GameAutomation;
         _service.SetGameDirectory(dir);
         _service.StateChanged += () => DispatcherQueue.TryEnqueue(UpdateStatus);
         _service.NoticeRaised += n => DispatcherQueue.TryEnqueue(() => OnNotice(n));
 
         _suppressEvents = true;
-        AutoPatchToggle.IsOn = _settings.AutoPatch;
+        AutoPatchToggle.IsOn = _service.AutoPatchEnabled;
         StartupToggle.IsOn = Settings.IsStartupRegistered();
         _suppressEvents = false;
 
@@ -62,10 +65,10 @@ public sealed partial class MainWindow : Window
             _suppressEvents = false;
         };
 
+        if (updateFailed) ShowUpdateFailure();
         ApplyLanguage();
-        Tick();
 
-        _ = _service.CheckAsync(_service.AutoPatchEnabled);
+        _ = InitializePatchAsync(_settings.StartPaused);
 
         _ticker.Tick += (_, _) => Tick();
         _ticker.Start();
@@ -89,19 +92,24 @@ public sealed partial class MainWindow : Window
 
         if (AppWindow.Presenter is OverlappedPresenter presenter)
         {
-            presenter.IsResizable = false;
-            presenter.IsMaximizable = false;
+            presenter.IsResizable = true;
         }
 
         double scale = GetDpiForWindow(Hwnd) / 96.0;
         int w = (int)(WindowWidth * scale);
         int h = (int)(WindowHeight * scale);
         DisplayArea area = DisplayArea.GetFromWindowId(AppWindow.Id, DisplayAreaFallback.Primary);
-        h = Math.Min(h, area.WorkArea.Height - (int)(32 * scale));
+        w = Math.Min(w, area.WorkArea.Width);
+        h = Math.Min(h, area.WorkArea.Height);
         AppWindow.MoveAndResize(new RectInt32(
             area.WorkArea.X + (area.WorkArea.Width - w) / 2,
             area.WorkArea.Y + (area.WorkArea.Height - h) / 2,
             w, h));
+        FitWindowToDisplay(force: true);
+        AppWindow.Changed += (_, args) =>
+        {
+            if (args.DidPositionChange) FitWindowToDisplay();
+        };
 
         // The close button only hides the window; the app keeps running in the tray.
         // Quitting is done from the tray menu or the Quit link.
@@ -130,7 +138,10 @@ public sealed partial class MainWindow : Window
 
     private void Shutdown()
     {
+        _updateLifetime.Cancel();
         _ticker.Stop();
+        _hotkeys?.Dispose();
+        Log.Write($"Session {Log.SessionId} ended.");
         _tray.Dispose();
         _service.Dispose();
     }
@@ -178,6 +189,15 @@ public sealed partial class MainWindow : Window
     {
         var menu = new MenuFlyout();
         menu.Items.Add(new MenuFlyoutItem { Text = T("Aç", "Open"), Command = new RelayCommand(ShowAndActivate) });
+        menu.Items.Add(new MenuFlyoutItem
+        {
+            Text = T("Sandık istatistikleri", "Chest statistics"),
+            Command = new RelayCommand(() =>
+            {
+                ShowAndActivate();
+                OpenProjectPanel(StatsView, OpenStatsLink);
+            })
+        });
         menu.Items.Add(new MenuFlyoutSeparator());
         _autoClaimItem = new ToggleMenuFlyoutItem
         {
@@ -217,7 +237,9 @@ public sealed partial class MainWindow : Window
 
     private void ApplyLanguage()
     {
+        TranslateProjectViews();
         SettingsHeader.Text = T("Ayarlar", "Settings");
+        TimerSectionHeading.Text = T("Sandık sayaçları", "Chest timers");
         CosmeticTitle.Text = T("Kozmetik sandık", "Cosmetic chest");
         EmoteTitle.Text = T("Emote sandığı", "Emote chest");
 
@@ -228,8 +250,13 @@ public sealed partial class MainWindow : Window
         FolderCard.Header = T("Oyun klasörü", "Game folder");
         BrowseButton.Content = T("Değiştir", "Change");
         LanguageCard.Header = T("Dil", "Language");
+        AutomationProperties.SetName(AutoPatchToggle, (string)AutoPatchCard.Header);
+        AutomationProperties.SetName(StartupToggle, (string)StartupCard.Header);
+        AutomationProperties.SetName(LanguageBox, (string)LanguageCard.Header);
+        AutomationProperties.SetName(BrowseButton, T("Oyun klasörünü değiştir", "Change game folder"));
         RestoreButton.Content = T("Orijinale dön", "Restore original");
-        QuitLink.Content = T("Tamamen kapat", "Quit");
+        QuitLabel.Text = T("Çıkış", "Quit");
+        AutomationProperties.SetName(QuitLink, T("Tamamen kapat", "Quit"));
 
         _tray.ContextFlyout = BuildTrayMenu();
         UpdateFolder();
@@ -239,9 +266,11 @@ public sealed partial class MainWindow : Window
 
     private void UpdateFolder()
     {
-        FolderCard.Description = string.IsNullOrEmpty(_service.GameDir)
+        FolderPathText.Text = string.IsNullOrEmpty(_service.GameDir)
             ? T("Bongo Cat klasörü bulunamadı", "Bongo Cat folder not found")
             : _service.GameDir;
+        ToolTipService.SetToolTip(FolderPathText, FolderPathText.Text);
+        AutomationProperties.SetHelpText(BrowseButton, FolderPathText.Text);
     }
 
     // ---------------------------------------------------------------- status
@@ -250,6 +279,7 @@ public sealed partial class MainWindow : Window
 
     private void UpdateStatus()
     {
+        UpdateGameAutomationControls();
         bool hasBackup = GameFiles.HasBackup(_service.GameDir);
         BackupText.Text = hasBackup ? T("Yedek alındı", "Backup saved") : T("Henüz yedek yok", "No backup yet");
         ToolTipService.SetToolTip(BackupText, "Assembly-CSharp.dll · SHA256 " + _service.LastHash);
@@ -317,15 +347,27 @@ public sealed partial class MainWindow : Window
 
     private void Tick()
     {
-        bool running = GameFiles.IsGameRunning();
+        int? gameProcess = GameFiles.FindRunningGameProcessId();
+        bool running = gameProcess.HasValue;
         GameDot.Fill = Res(running ? "SystemFillColorSuccessBrush" : "TextFillColorTertiaryBrush");
         GameText.Text = running ? T("Oyun çalışıyor", "Game running") : T("Oyun çalışmıyor", "Game not running");
         GameButton.Content = running ? T("Yeniden başlat", "Restart game") : T("Oyunu başlat", "Launch game");
         GameButton.IsEnabled = !string.IsNullOrEmpty(_service.GameDir);
 
         var (cosmetic, emote) = ChestTimers.Read();
+        UpdateTrayTimers(running, cosmetic, emote);
         UpdateTimer(CosmeticRing, CosmeticTime, CosmeticCaption, cosmetic);
         UpdateTimer(EmoteRing, EmoteTime, EmoteCaption, emote);
+
+        var now = DateTimeOffset.UtcNow;
+        if (_chestActivity.Observe(gameProcess, _service.State == PatchState.Patched, cosmetic, emote, now))
+        {
+            RefreshChestHistory();
+        }
+        if (now >= _nextUpdateCheck && _availableUpdate is null)
+        {
+            _ = CheckForAppUpdateAsync();
+        }
 
         if (DateTime.Now.Second % 30 == 0 && _service.GameDir != null && !_service.IsBusy)
         {
@@ -370,6 +412,7 @@ public sealed partial class MainWindow : Window
             NoticeKind.Applied => T("Yama uygulandı", "Patch applied") + " (" + n.Detail + ")",
             NoticeKind.AlreadyActive => T("Yama zaten aktif.", "Patch is already active."),
             NoticeKind.Restored => T("Orijinal dosya geri yüklendi.", "Original file restored."),
+            NoticeKind.PausedAtStartup => T("Otomatik toplama açılışta duraklatıldı.", "Auto-claim paused at startup."),
             NoticeKind.NoBackup => T("Yedek dosyası bulunamadı.", "Backup file not found."),
             NoticeKind.ReadFailed => T("Hata: oyun dosyası okunamadı.", "Error: couldn't read the game file."),
             _ => T("Hata: ", "Error: ") + n.Detail

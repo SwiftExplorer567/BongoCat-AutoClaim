@@ -59,6 +59,13 @@ When the top card says **Auto-claim is on**, you're done. Close the window and i
 > [!NOTE]
 > The exe isn't code-signed, so Windows SmartScreen may show "unknown publisher". The full source is here, and you can [build it yourself](#build-from-source).
 
+### Optional Paw Pass and duplicate exchange
+
+In **App preferences → Game automation**, turn on each option and select **Apply**. Both options start off and take effect while the auto-claim patch is active. On a compatible build:
+
+- **Paw Pass** uses the game's **Claim All** action when you open or select a pass. It claims eligible rewards on the selected pass.
+- **Auto-slot and exchange** automatically checks Cosmetic and Emote duplicates in the background while **Exchange** is closed and slots are empty, then submits full duplicate batches using the game's own exchange routine. Turn off **Allow autoslot favourites** and turn on **Exclude event items** in the game to enable automatic trades.
+
 ## How it works
 
 ```mermaid
@@ -93,6 +100,20 @@ AutoClaim patches two methods in place:
 The DLL is read with `System.Reflection.Metadata`, so the game's code is never loaded or run. Metadata tokens are resolved each time instead of hard-coded, so the patch keeps working when an update shifts them. Method body sizes stay the same, so metadata tables and exception headers aren't touched. The patched image is checked again before it's written to disk, and the original is kept as `Assembly-CSharp.dll.bak`.
 
 </details>
+
+## Statistics and app updates
+
+Open **Statistics** to see the total, separate Cosmetic and Emote counts, and the 30 most recent openings observed while auto-claim is active. AutoClaim detects full chest cooldown resets and stores them locally. Manual openings and gifts can also appear in the count. Use **Open Steam history** to see item names.
+
+Open **About** to check for new stable GitHub releases or open the local session logs and copy a diagnostic summary. AutoClaim also checks at launch and while running. Select **Download and install** to verify the download and restart into the new version. In-app installs use the Windows x64 release. Stable release tags follow `vMAJOR.MINOR.PATCH`, and the release workflow stamps that version into the executable. A healthy install retains the previous executable for 24 hours, then cleans it up on launch.
+
+In **Settings → App preferences**, choose a Windows or custom accent, assign optional keyboard shortcuts from Ctrl+Shift+F6 through F11, or start paused. Accent changes apply the next time AutoClaim opens. Turning auto-claim off through a shortcut and starting paused use the original-file restore flow, which can restart a running game. Hover over the tray icon to see the chest countdowns.
+
+Open **About** for [Buy Me a Coffee](https://buymeacoffee.com/hasanjws) and the in-app release notes. The repository keeps the full [English changelog](CHANGELOG.md) and [Turkish changelog](CHANGELOG.tr.md). Both entries for the release tag supply the GitHub release notes.
+
+### Signing GitHub releases
+
+To enable publisher verification, create a GitHub Actions variable named `RELEASE_SIGNING_PUBLIC_KEY` with a base64 DER SubjectPublicKeyInfo RSA public key and a secret named `RELEASE_SIGNING_PRIVATE_KEY` with its matching base64 DER PKCS#8 private key. Use an RSA key between 2048 and 8192 bits. The tagged release workflow embeds only the public key and publishes a detached `BongoCatAutoClaim.exe.sig`. Builds that contain the key require a valid signature for later updates. Keep the same public key for releases in that update channel.
 
 ## FAQ
 
@@ -164,6 +185,10 @@ Steam'deki Bongo Cat için otomatik sandık toplayıcı. Sayaç `00:00` olduğun
 - Steam oyunu güncellediğinde yama otomatik olarak geri yüklenir.
 - **Orijinale dön** butonu oyun dosyasını tek tıkla eski haline getirir.
 - Arayüz Türkçe ve İngilizce, Ayarlar'daki Dil seçeneğinden değiştirilebilir.
+- **Uygulama tercihleri → Oyun otomasyonu** altından isteğe bağlı olarak **Paw Pass ödüllerini alma** (pass açıldığında) ve **Kopyaları otomatik takas etme** (takas ekranı kapalıyken arka planda) özelliklerini açabilirsin. Otomatik takas için oyunda favorileri dahil etme kapalı, etkinlik eşyalarını hariç tutma açık olmalıdır.
+- **İstatistikler** ekranında toplam, kozmetik ve emote sandık sayılarını ve son 30 açılışı görebilirsin; eşya adları için **Steam geçmişini aç** bağlantısı bulunur.
+- **Hakkında** ekranından yeni sürümleri indirip uygulama içinden güncelleyebilir, sürüm notlarına, yerel günlüklere ve [Buy Me a Coffee](https://buymeacoffee.com/hasanjws) destek bağlantısına ulaşabilirsin. [Türkçe değişiklik günlüğü](CHANGELOG.tr.md) tüm sürüm notlarını içerir.
+- **Ayarlar → Uygulama tercihleri** ekranından vurgu rengini, kısayolları ve duraklatılmış açılışı ayarlayabilirsin. Sandık süreleri sistem tepsisi simgesinin üzerine gelince görünür.
 
 </details>
 

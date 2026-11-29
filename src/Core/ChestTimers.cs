@@ -21,11 +21,11 @@ public static class ChestTimers
                 {
                     if (name.StartsWith("TIME_LEFT_h", StringComparison.OrdinalIgnoreCase))
                     {
-                        cosmetic = Convert.ToInt32(key.GetValue(name));
+                        cosmetic = key.GetValue(name) is int value ? value : -1;
                     }
                     else if (name.StartsWith("EMOTE_CHEST_TIME_LEFT_h", StringComparison.OrdinalIgnoreCase))
                     {
-                        emote = Convert.ToInt32(key.GetValue(name));
+                        emote = key.GetValue(name) is int value ? value : -1;
                     }
                 }
             }

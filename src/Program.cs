@@ -13,6 +13,10 @@ public static class Program
     [STAThread]
     private static int Main(string[] args)
     {
+        if (args.FirstOrDefault() == "--apply-update") return AppUpdates.Apply(args);
+
+        string? updateToken = AppUpdates.CompletedToken(args);
+        bool updateFailed = updateToken is not null && args.Length == 3;
         bool startMinimized = args.Any(a => a.Equals("--minimized", StringComparison.OrdinalIgnoreCase));
         if (args.Any(a => a.Equals("--once", StringComparison.OrdinalIgnoreCase)))
         {
@@ -40,7 +44,7 @@ public static class Program
         {
             var context = new DispatcherQueueSynchronizationContext(DispatcherQueue.GetForCurrentThread());
             SynchronizationContext.SetSynchronizationContext(context);
-            _ = new App(startMinimized, showEvent);
+            _ = new App(startMinimized, showEvent, updateToken, updateFailed);
         });
         return 0;
     }

@@ -35,11 +35,12 @@ public static class GameFiles
 
     public static string ShortHash(byte[] data) => Convert.ToHexString(SHA256.HashData(data))[..12];
 
-    public static bool IsGameRunning()
+    public static int? FindRunningGameProcessId()
     {
-        Process[] procs = Process.GetProcessesByName("BongoCat");
-        foreach (Process p in procs) p.Dispose();
-        return procs.Length > 0;
+        Process[] processes = Process.GetProcessesByName("BongoCat");
+        int? processId = processes.Length == 0 ? null : processes[0].Id;
+        foreach (Process process in processes) process.Dispose();
+        return processId;
     }
 
     /// <summary>Closes Bongo Cat (politely first). Returns true if it was running.</summary>

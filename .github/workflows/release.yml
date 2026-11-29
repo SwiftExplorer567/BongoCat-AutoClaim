@@ -22,17 +22,43 @@ jobs:
 
       - name: Publish single-file exe
         shell: pwsh
-        run: dotnet publish src/BongoCatAutoClaim.csproj -c Release -r win-x64 -o dist
+        env:
+          SIGNING_PUBLIC_KEY: ${{ vars.RELEASE_SIGNING_PUBLIC_KEY }}
+        run: |
+          $publishArgs = @('src/BongoCatAutoClaim.csproj', '-c', 'Release', '-r', 'win-x64', '-o', 'dist')
+          if ($env:GITHUB_REF_TYPE -eq 'tag') {
+            if ($env:GITHUB_REF_NAME -cnotmatch '^v(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$') {
+              throw 'Release tags must use vMAJOR.MINOR.PATCH.'
+            }
+            $publishArgs += "-p:Version=$($env:GITHUB_REF_NAME.Substring(1))"
+            if ($env:SIGNING_PUBLIC_KEY) {
+              $publishArgs += "-p:ReleaseSigningPublicKey=$env:SIGNING_PUBLIC_KEY"
+            }
+          }
+          dotnet publish @publishArgs
+
+      - name: Sign Windows release when configured
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: pwsh
+        env:
+          SIGNING_PUBLIC_KEY: ${{ vars.RELEASE_SIGNING_PUBLIC_KEY }}
+          SIGNING_PRIVATE_KEY: ${{ secrets.RELEASE_SIGNING_PRIVATE_KEY }}
+        run: ./tools/sign-release.ps1 -Tag $env:GITHUB_REF_NAME -Executable dist/BongoCatAutoClaim.exe
 
       - name: Upload Artifact
         uses: actions/upload-artifact@v4
         with:
           name: BongoCatAutoClaim
-          path: dist/BongoCatAutoClaim.exe
+          path: dist/BongoCatAutoClaim.exe*
+
+      - name: Prepare release notes
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: pwsh
+        run: ./tools/export-release-notes.ps1 -Tag $env:GITHUB_REF_NAME -Output dist/release-notes.md
 
       - name: Create GitHub Release on Tag
         if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
         with:
-          files: dist/BongoCatAutoClaim.exe
-          generate_release_notes: true
+          files: dist/BongoCatAutoClaim.exe*
+          body_path: dist/release-notes.md
