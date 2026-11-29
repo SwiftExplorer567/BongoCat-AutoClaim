@@ -19,6 +19,10 @@ public partial class App : Application
         _showEvent = showEvent;
         _updateToken = updateToken;
         _updateFailed = updateFailed;
+        UnhandledException += (_, e) =>
+        {
+            Log.Write($"Unhandled XAML exception: {e.Message} | {e.Exception}");
+        };
         InitializeComponent();
     }
 

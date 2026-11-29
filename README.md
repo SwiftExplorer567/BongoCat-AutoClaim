@@ -19,6 +19,8 @@
   &nbsp;·&nbsp;
   <a href="#quick-start">Quick start</a>
   &nbsp;·&nbsp;
+  <a href="#game-automation">Game automation</a>
+  &nbsp;·&nbsp;
   <a href="#faq">FAQ</a>
   &nbsp;·&nbsp;
   <a href="#türkçe">Türkçe</a>
@@ -26,27 +28,36 @@
 
 <br>
 
-Bongo Cat gives you a Cosmetic and an Emote chest every 30 minutes, but only if you click the popup. **AutoClaim makes the game claim them by itself the second the timer hits `00:00`.** No auto-clicker, no macro, your mouse stays free.
+Bongo Cat gives you a Cosmetic and an Emote chest every 30 minutes, but only if you click the popup. **AutoClaim makes the game claim them by itself the second the timer hits `00:00`.** No auto-clicker, no macro, your mouse stays free — plus optional background duplicate exchange, Paw Pass claiming, local chest statistics and in-app updates.
 
 <p align="center">
-  <img src="assets/screenshot.png" width="49%" alt="BongoCat AutoClaim in English">
-  <img src="assets/screenshot-tr.png" width="49%" alt="BongoCat AutoClaim in Turkish">
+  <img src="assets/screenshot.png" width="48%" alt="BongoCat AutoClaim home screen in English">
+  &nbsp;
+  <img src="assets/screenshot-tr.png" width="48%" alt="BongoCat AutoClaim home screen in Turkish">
 </p>
 
 ## Features
 
 <table>
   <tr>
-    <td width="33%" valign="top"><b>Hands off</b><br>Nothing moves your mouse or presses keys. Keep gaming or working.</td>
-    <td width="33%" valign="top"><b>Fair</b><br>You still need 1,000 taps. No extra chests or drops.</td>
-    <td width="33%" valign="top"><b>Survives updates</b><br>When Steam updates the game, the patch is put back from the tray.</td>
+    <td width="33%" valign="top"><b>Hands-off claiming</b><br>Nothing moves your mouse or presses keys. Keep gaming or working while chests open on time.</td>
+    <td width="33%" valign="top"><b>Fair</b><br>You still need 1,000 taps. No extra chests or drops — only the ones you earned.</td>
+    <td width="33%" valign="top"><b>Survives updates</b><br>When Steam updates Bongo Cat, the patch is automatically restored from the system tray.</td>
   </tr>
   <tr>
-    <td valign="top"><b>One-click undo</b><br>Restore the original game file any time.</td>
-    <td valign="top"><b>Live timers</b><br>See when your next Cosmetic and Emote chests are ready.</td>
-    <td valign="top"><b>Feels native</b><br>Windows 11 design that follows your accent colour and theme. English and Turkish.</td>
+    <td valign="top"><b>Optional automation</b><br>Auto-slot and exchange full duplicate batches in the background, or auto-claim earned Paw Pass rewards.</td>
+    <td valign="top"><b>Live timers &amp; stats</b><br>Track Cosmetic and Emote chest countdowns (including tray hover), local totals and recent openings.</td>
+    <td valign="top"><b>Native Windows 11 UI</b><br>Fluent design with custom accent color, global shortcuts, in-app updates, one-click restore, English &amp; Turkish.</td>
   </tr>
 </table>
+
+<p align="center">
+  <img src="assets/screenshot-stats.png" width="32%" alt="Chest statistics and opening history">
+  &nbsp;
+  <img src="assets/screenshot-preferences.png" width="32%" alt="App preferences and optional game automation">
+  &nbsp;
+  <img src="assets/screenshot-about.png" width="32%" alt="About, in-app updates and diagnostics">
+</p>
 
 ## Quick start
 
@@ -59,12 +70,18 @@ When the top card says **Auto-claim is on**, you're done. Close the window and i
 > [!NOTE]
 > The exe isn't code-signed, so Windows SmartScreen may show "unknown publisher". The full source is here, and you can [build it yourself](#build-from-source).
 
-### Optional Paw Pass and duplicate exchange
+## Game automation
 
-In **App preferences → Game automation**, turn on each option and select **Apply**. Both options start off and take effect while the auto-claim patch is active. On a compatible build:
+In **Settings → App preferences → Game automation**, turn on each optional feature and click **Apply**. Both options start **off** and take effect while the auto-claim patch is active on a supported Bongo Cat build:
 
-- **Paw Pass** uses the game's **Claim All** action when you open or select a pass. It claims eligible rewards on the selected pass.
-- **Auto-slot and exchange** automatically checks Cosmetic and Emote duplicates in the background while **Exchange** is closed and slots are empty, then submits full duplicate batches using the game's own exchange routine. Turn off **Allow autoslot favourites** and turn on **Exclude event items** in the game to enable automatic trades.
+- **Claim Paw Pass rewards** — triggers the game's **Claim All** action when you open or select a pass, collecting earned and claimable rewards.
+- **Auto-slot and exchange duplicates** — runs automatically in the background while **Exchange** is closed and slots are empty. Every few seconds it checks both **Cosmetic** and **Emote** duplicates and submits full batches using the game's own exchange routine (never collides with chest openings or Paw Pass claims). Keep **Allow autoslot favourites** off and **Exclude event items** on in Bongo Cat so favourites and event items stay protected.
+
+## Statistics, preferences and updates
+
+- **Statistics** — displays total, separate Cosmetic and Emote counts, a paginated history of recent openings stored locally on your device, and an **Open Steam history** shortcut to view exact dropped item names.
+- **App preferences** — pick a Windows or custom accent color (applies on next launch), bind optional global shortcuts (`Ctrl+Shift+F6`–`F11`), start paused, or reset preferences. Hover over the system tray icon to see live chest countdowns.
+- **About & in-app updates** — checks GitHub for new stable `vMAJOR.MINOR.PATCH` releases, verifies and installs updates with automatic rollback on launch failure, shows embedded [English](CHANGELOG.md) / [Turkish](CHANGELOG.tr.md) release notes, opens local session logs, copies a diagnostic summary, and links to [Buy Me a Coffee](https://buymeacoffee.com/hasanjws).
 
 ## How it works
 
@@ -83,7 +100,7 @@ flowchart LR
 
 Bongo Cat is a Unity (Mono) game. Chest timers live in `BongoCat.Shop` inside `BongoCat_Data\Managed\Assembly-CSharp.dll`. When a chest comes off cooldown, `OnChestReady()` only shows the popup (`_shopVisuals.Show()`) and waits for a click (`OnClick()` → `_shopItem.Buy()`).
 
-AutoClaim patches two methods in place:
+AutoClaim patches two methods in place for chest claiming:
 
 1. **`BongoCat.Shop::OnChestReady()`**: after `SendChestReady(true)`, it runs
    ```csharp
@@ -97,23 +114,22 @@ AutoClaim patches two methods in place:
 
 2. **`BongoCat.Shop+<TimerUpdate>d__42::MoveNext()`**: drops the `!this._shopVisuals.IsShown` check on the fallback branch, so `OnChestReady()` keeps firing while the popup is already on screen and you're still collecting taps.
 
-The DLL is read with `System.Reflection.Metadata`, so the game's code is never loaded or run. Metadata tokens are resolved each time instead of hard-coded, so the patch keeps working when an update shifts them. Method body sizes stay the same, so metadata tables and exception headers aren't touched. The patched image is checked again before it's written to disk, and the original is kept as `Assembly-CSharp.dll.bak`.
+Optional game automation (`GameAutomationPatch.cs`) uses `Mono.Cecil` only against a hash-verified `Assembly-CSharp.dll` backup:
+- **Paw Pass**: hooks `BongoCat.PawPass.PawPassManager::ShowPass` to call `ClaimAll()` when no other inventory exchange is active.
+- **Background duplicate exchange**: adds a lightweight 5-second interval check on `BongoCat.Pets::Update` that checks `ItemExchange::CanFillExchangeWithDuplicates` for Cosmetics and Emotes while Exchange is closed, slots duplicates via `SlotDuplicates()`, and starts the game's own `ItemExchange::ExchangeRoutine` on `Pets.Instance`.
+
+The patched image is verified before writing to disk, and the unmodified original is preserved as `Assembly-CSharp.dll.bak`.
 
 </details>
 
-## Statistics and app updates
+<details>
+<summary><b>Signing GitHub releases (maintainers)</b></summary>
 
-Open **Statistics** to see the total, separate Cosmetic and Emote counts, and the 30 most recent openings observed while auto-claim is active. AutoClaim detects full chest cooldown resets and stores them locally. Manual openings and gifts can also appear in the count. Use **Open Steam history** to see item names.
+<br>
 
-Open **About** to check for new stable GitHub releases or open the local session logs and copy a diagnostic summary. AutoClaim also checks at launch and while running. Select **Download and install** to verify the download and restart into the new version. In-app installs use the Windows x64 release. Stable release tags follow `vMAJOR.MINOR.PATCH`, and the release workflow stamps that version into the executable. A healthy install retains the previous executable for 24 hours, then cleans it up on launch.
+To enable publisher verification, create a GitHub Actions variable named `RELEASE_SIGNING_PUBLIC_KEY` with a base64 DER SubjectPublicKeyInfo RSA public key and a secret named `RELEASE_SIGNING_PRIVATE_KEY` with its matching base64 DER PKCS#8 private key (2048–8192 bits). Tagged builds embed only the public key and publish a detached `BongoCatAutoClaim.exe.sig`.
 
-In **Settings → App preferences**, choose a Windows or custom accent, assign optional keyboard shortcuts from Ctrl+Shift+F6 through F11, or start paused. Accent changes apply the next time AutoClaim opens. Turning auto-claim off through a shortcut and starting paused use the original-file restore flow, which can restart a running game. Hover over the tray icon to see the chest countdowns.
-
-Open **About** for [Buy Me a Coffee](https://buymeacoffee.com/hasanjws) and the in-app release notes. The repository keeps the full [English changelog](CHANGELOG.md) and [Turkish changelog](CHANGELOG.tr.md). Both entries for the release tag supply the GitHub release notes.
-
-### Signing GitHub releases
-
-To enable publisher verification, create a GitHub Actions variable named `RELEASE_SIGNING_PUBLIC_KEY` with a base64 DER SubjectPublicKeyInfo RSA public key and a secret named `RELEASE_SIGNING_PRIVATE_KEY` with its matching base64 DER PKCS#8 private key. Use an RSA key between 2048 and 8192 bits. The tagged release workflow embeds only the public key and publishes a detached `BongoCatAutoClaim.exe.sig`. Builds that contain the key require a valid signature for later updates. Keep the same public key for releases in that update channel.
+</details>
 
 ## FAQ
 
@@ -126,19 +142,19 @@ Click <b>Restore original</b>. Verifying game files in Steam does the same.
 <details>
 <summary><b>Does it change anything else?</b></summary>
 <br>
-No. It only changes what happens when a chest becomes ready. Taps are spent the same way as a manual click.
+By default, it only changes what happens when a chest becomes ready — taps are spent the same way as a manual click. Optional Paw Pass claiming and background duplicate exchange start off and only activate if you enable them under <b>App preferences → Game automation</b>.
 </details>
 
 <details>
 <summary><b>Why is the exe about 90 MB?</b></summary>
 <br>
-It bundles .NET and the Windows App SDK, so you don't have to install anything else.
+It bundles .NET 10 and the Windows App SDK, so you don't have to install anything else.
 </details>
 
 <details>
 <summary><b>Is it safe for my account?</b></summary>
 <br>
-It changes one local game file. It's still a modification, so use it at your own risk.
+It modifies one local game file using the game's own actions. It's still a modification, so use it at your own risk.
 </details>
 
 <details>
@@ -154,7 +170,7 @@ It changes one local game file. It's still a modification, so use it at your own
 
 ## Build from source
 
-Built with [WinUI 3](https://github.com/microsoft/WindowsAppSDK) on .NET 10, with [H.NotifyIcon](https://github.com/HavenDV/H.NotifyIcon) for the tray icon and [Windows Community Toolkit](https://github.com/CommunityToolkit/Windows) settings cards. You need the [.NET 10 SDK](https://dotnet.microsoft.com/download):
+Built with [WinUI 3](https://github.com/microsoft/WindowsAppSDK) on .NET 10, with [H.NotifyIcon](https://github.com/HavenDV/H.NotifyIcon) for the tray icon, [Windows Community Toolkit](https://github.com/CommunityToolkit/Windows) settings cards and [Mono.Cecil](https://github.com/jbevain/cecil). You need the [.NET 10 SDK](https://dotnet.microsoft.com/download):
 
 ```cmd
 build.bat
@@ -185,8 +201,8 @@ Steam'deki Bongo Cat için otomatik sandık toplayıcı. Sayaç `00:00` olduğun
 - Steam oyunu güncellediğinde yama otomatik olarak geri yüklenir.
 - **Orijinale dön** butonu oyun dosyasını tek tıkla eski haline getirir.
 - Arayüz Türkçe ve İngilizce, Ayarlar'daki Dil seçeneğinden değiştirilebilir.
-- **Uygulama tercihleri → Oyun otomasyonu** altından isteğe bağlı olarak **Paw Pass ödüllerini alma** (pass açıldığında) ve **Kopyaları otomatik takas etme** (takas ekranı kapalıyken arka planda) özelliklerini açabilirsin. Otomatik takas için oyunda favorileri dahil etme kapalı, etkinlik eşyalarını hariç tutma açık olmalıdır.
-- **İstatistikler** ekranında toplam, kozmetik ve emote sandık sayılarını ve son 30 açılışı görebilirsin; eşya adları için **Steam geçmişini aç** bağlantısı bulunur.
+- **Ayarlar → Uygulama tercihleri → Oyun otomasyonu** altından isteğe bağlı olarak **Paw Pass ödüllerini alma** (pass açıldığında) ve **Kopyaları otomatik takas etme** (takas ekranı kapalıyken arka planda) özelliklerini açabilirsin. Otomatik takas için oyunda favorileri dahil etme kapalı, etkinlik eşyalarını hariç tutma açık olmalıdır.
+- **İstatistikler** ekranında toplam, kozmetik ve emote sandık sayılarını ve son açılış geçmişini görebilirsin; eşya adları için **Steam geçmişini aç** bağlantısı bulunur.
 - **Hakkında** ekranından yeni sürümleri indirip uygulama içinden güncelleyebilir, sürüm notlarına, yerel günlüklere ve [Buy Me a Coffee](https://buymeacoffee.com/hasanjws) destek bağlantısına ulaşabilirsin. [Türkçe değişiklik günlüğü](CHANGELOG.tr.md) tüm sürüm notlarını içerir.
 - **Ayarlar → Uygulama tercihleri** ekranından vurgu rengini, kısayolları ve duraklatılmış açılışı ayarlayabilirsin. Sandık süreleri sistem tepsisi simgesinin üzerine gelince görünür.
 

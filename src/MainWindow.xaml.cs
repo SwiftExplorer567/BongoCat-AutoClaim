@@ -1,4 +1,6 @@
 using System.Runtime.InteropServices;
+using System.Security.Cryptography;
+using System.Text;
 using System.Windows.Input;
 using BongoCatAutoClaim.Core;
 using H.NotifyIcon;
@@ -173,6 +175,7 @@ public sealed partial class MainWindow : Window
     {
         var tray = new TaskbarIcon
         {
+            Id = TrayGuidForCurrentExecutable(),
             ToolTipText = "Bongo Cat AutoClaim",
             IconSource = new BitmapImage(new Uri("ms-appx:///Assets/app.ico")),
             // Native Win32 menu. SecondWindow mode crashed after a GC (H.NotifyIcon subclass delegate)
@@ -181,8 +184,31 @@ public sealed partial class MainWindow : Window
             LeftClickCommand = new RelayCommand(ShowAndActivate),
             ContextFlyout = BuildTrayMenu()
         };
-        tray.ForceCreate(enablesEfficiencyMode: false);
+        try
+        {
+            tray.ForceCreate(enablesEfficiencyMode: false);
+        }
+        catch (Exception ex)
+        {
+            Log.Write($"Tray icon creation failed with path GUID ({ex.Message}); retrying with a fresh GUID.");
+            try
+            {
+                tray.Id = Guid.NewGuid();
+                tray.ForceCreate(enablesEfficiencyMode: false);
+            }
+            catch (Exception retryEx)
+            {
+                Log.Write($"Tray icon creation failed after retry: {retryEx.Message}");
+            }
+        }
         return tray;
+    }
+
+    private static Guid TrayGuidForCurrentExecutable()
+    {
+        string path = (Environment.ProcessPath ?? AppContext.BaseDirectory).Trim().ToLowerInvariant();
+        byte[] hash = SHA256.HashData(Encoding.UTF8.GetBytes("BongoCatAutoClaim:Tray:" + path));
+        return new Guid(hash.AsSpan(0, 16));
     }
 
     private MenuFlyout BuildTrayMenu()

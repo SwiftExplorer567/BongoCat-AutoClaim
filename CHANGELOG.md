@@ -1,5 +1,10 @@
 # Changelog
 
+## [1.1.1]
+
+- Fixed a startup crash (`TryCreate failed`) when launching the executable from a different folder or filename by binding the system tray icon GUID to the current executable path with automatic recovery.
+- Added unhandled XAML exception logging to local session logs for easier diagnostics.
+
 ## [1.1.0]
 
 - Added optional Paw Pass claiming (when opening a pass) and automatic background duplicate autofill and exchange (without opening Exchange) for the supported Bongo Cat build.

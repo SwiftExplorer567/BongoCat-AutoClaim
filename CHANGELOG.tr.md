@@ -1,5 +1,10 @@
 # Değişiklik günlüğü
 
+## [1.1.1]
+
+- Uygulama farklı bir klasör veya dosya adından çalıştırıldığında sistem tepsisi simgesi GUID çakışması nedeniyle oluşan açılış çökmesi (`TryCreate failed`) düzeltildi ve otomatik kurtarma eklendi.
+- Tanılamayı kolaylaştırmak için beklenmeyen XAML hataları yerel oturum günlüklerine kaydedilmeye başlandı.
+
 ## [1.1.0]
 
 - Uyumlu Bongo Cat sürümünde Paw Pass ödüllerini toplama (pass açıldığında) ve takas ekranını açmadan arka planda kopyaları otomatik doldurup takas etme seçenekleri eklendi.
